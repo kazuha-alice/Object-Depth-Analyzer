@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AXION Vision Deck</title>
+  <link rel="stylesheet" href="/style/index.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark"><span></span><span></span><span></span></div>
+        <div>
+          <p class="eyebrow">AXION / PERCEPTION TEST BUILD</p>
+          <h1>Vision Deck</h1>
+        </div>
+      </div>
+
+      <div class="status-rack">
+        <div class="status-chip" data-status="camera">
+          <i></i><span>Camera</span><strong id="cameraStatus">Starting</strong>
+        </div>
+        <div class="status-chip" data-status="depth">
+          <i></i><span>ZoeDepth</span><strong id="depthStatus">Loading</strong>
+        </div>
+        <div class="status-chip" data-status="detection">
+          <i></i><span>YOLO26</span><strong id="detectionStatus">Loading</strong>
+        </div>
+        <div class="status-chip" data-status="socket">
+          <i></i><span>Link</span><strong id="socketStatus">Offline</strong>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-column">
+        <article class="panel stage-panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">LIVE PERCEPTION</p>
+              <h2>Camera workspace</h2>
+            </div>
+            <div class="view-switcher" aria-label="Stream view">
+              <button class="view-button" data-view="rgb">RGB</button>
+              <button class="view-button active" data-view="annotated">Detect</button>
+              <button class="view-button" data-view="depth">Depth</button>
+              <button class="view-button" data-view="overlay">Fusion</button>
+              <button class="view-button" data-view="split">Split</button>
+            </div>
+          </div>
+
+          <div class="viewport-shell" id="viewportShell">
+            <img id="streamImage" alt="AXION live stream" draggable="false">
+            <canvas id="roiCanvas"></canvas>
+            <div class="viewport-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div class="stream-badge"><span class="live-dot"></span>LIVE</div>
+            <div class="frame-sequence" id="frameSequence">FRAME —</div>
+            <div class="roi-instruction hidden" id="roiInstruction">
+              Click around one target object. Use 3–16 points, then lock the ROI.
+            </div>
+          </div>
+
+          <div class="stage-toolbar">
+            <div class="roi-tools">
+              <button class="primary-action" id="drawRoiButton">Draw target ROI</button>
+              <button class="ghost-action" id="undoRoiButton" disabled>Undo point</button>
+              <button class="ghost-action" id="applyRoiButton" disabled>Lock ROI</button>
+              <button class="danger-action" id="clearRoiButton">Clear ROI</button>
+            </div>
+            <div class="stage-note">
+              <span>ROI mode</span>
+              <strong id="roiStateLabel">No target selected</strong>
+            </div>
+          </div>
+        </article>
+
+        <section class="metric-grid">
+          <article class="metric-card">
+            <p>RGB pipeline</p>
+            <strong id="rgbFps">0.0</strong><span>FPS</span>
+            <small id="rgbLatency">0.0 ms processing</small>
+          </article>
+          <article class="metric-card">
+            <p>Depth inference</p>
+            <strong id="depthFps">0.0</strong><span>FPS</span>
+            <small id="depthLatency">0.0 ms inference</small>
+          </article>
+          <article class="metric-card">
+            <p>Detection inference</p>
+            <strong id="detectionFps">0.0</strong><span>FPS</span>
+            <small id="detectionLatency">0.0 ms inference</small>
+          </article>
+          <article class="metric-card accent-card">
+            <p>Selected target</p>
+            <strong id="targetDistance">—</strong><span>m</span>
+            <small id="targetDimensions">No measured object</small>
+          </article>
+        </section>
+
+        <article class="panel detections-panel">
+          <div class="panel-head compact-head">
+            <div>
+              <p class="eyebrow">OBJECT TELEMETRY</p>
+              <h2>Detection measurements</h2>
+            </div>
+            <span class="counter-pill" id="detectionCount">0 objects</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Object</th>
+                  <th>Confidence</th>
+                  <th>Distance</th>
+                  <th>Width</th>
+                  <th>Height</th>
+                  <th>Depth</th>
+                  <th>Camera XYZ</th>
+                </tr>
+              </thead>
+              <tbody id="detectionTableBody">
+                <tr class="empty-row"><td colspan="7">Draw a polygon around one object to begin ROI detection.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <aside class="control-column">
+        <article class="panel control-panel">
+          <div class="panel-head compact-head">
+            <div>
+              <p class="eyebrow">LIVE PARAMETERS</p>
+              <h2>Control stack</h2>
+            </div>
+            <div class="save-state" id="saveState">Synced</div>
+          </div>
+
+          <nav class="tab-bar" aria-label="Control groups">
+            <button class="tab-button active" data-tab="detection">Detection</button>
+            <button class="tab-button" data-tab="depth">Depth</button>
+            <button class="tab-button" data-tab="rgb">RGB</button>
+          </nav>
+
+          <div class="tab-content active" data-tab-panel="detection">
+            <div class="toggle-row">
+              <div><strong>YOLO26 inference</strong><small>Enable object detection worker</small></div>
+              <label class="switch"><input id="detectionEnabled" type="checkbox"><span></span></label>
+            </div>
+            <div class="toggle-row">
+              <div><strong>ROI-only detection</strong><small>Ignore everything outside polygon</small></div>
+              <label class="switch"><input id="detectionRoiOnly" type="checkbox"><span></span></label>
+            </div>
+            <div class="toggle-row">
+              <div><strong>3D cuboid</strong><small>Project estimated metric box</small></div>
+              <label class="switch"><input id="detectionShow3d" type="checkbox"><span></span></label>
+            </div>
+            <label class="control-field text-field">
+              <span>Class filter</span>
+              <input id="detectionClassFilter" type="text" placeholder="person, chair, bottle">
+              <small>COCO names separated by commas. Empty detects all classes.</small>
+            </label>
+            <label class="control-field select-field">
+              <span>ROI selection mode</span>
+              <select id="detectionSelectMode">
+                <option value="best">Best object only</option>
+                <option value="all">All objects inside ROI</option>
+              </select>
+            </label>
+            <div class="slider-field" data-control="detection_confidence">
+              <div><span>Confidence</span><output id="detectionConfidenceValue">0.35</output></div>
+              <input id="detectionConfidence" type="range" min="0.05" max="0.95" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>IoU threshold</span><output id="detectionIouValue">0.50</output></div>
+              <input id="detectionIou" type="range" min="0.05" max="0.95" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Detection target</span><output id="detectionTargetFpsValue">15 FPS</output></div>
+              <input id="detectionTargetFps" type="range" min="1" max="30" step="1">
+            </div>
+          </div>
+
+          <div class="tab-content" data-tab-panel="depth">
+            <div class="depth-key-card">
+              <div class="depth-gradient"></div>
+              <div class="depth-key-labels">
+                <span><strong>Near</strong><i id="legendMin">0.3 m</i></span>
+                <span><strong>Far</strong><i id="legendMax">10.0 m</i></span>
+              </div>
+            </div>
+            <label class="control-field select-field">
+              <span>Temperature palette</span>
+              <select id="depthPalette">
+                <option value="turbo">Turbo</option>
+                <option value="inferno">Inferno</option>
+                <option value="jet">Jet</option>
+                <option value="viridis">Viridis</option>
+                <option value="magma">Magma</option>
+              </select>
+            </label>
+            <div class="slider-field">
+              <div><span>Near limit</span><output id="depthMinValue">0.30 m</output></div>
+              <input id="depthMin" type="range" min="0.05" max="5" step="0.05">
+            </div>
+            <div class="slider-field">
+              <div><span>Far limit</span><output id="depthMaxValue">10.0 m</output></div>
+              <input id="depthMax" type="range" min="1" max="30" step="0.25">
+            </div>
+            <div class="slider-field">
+              <div><span>Depth target</span><output id="depthTargetFpsValue">15 FPS</output></div>
+              <input id="depthTargetFps" type="range" min="1" max="30" step="1">
+            </div>
+            <div class="slider-field">
+              <div><span>Temporal response</span><output id="depthTemporalValue">0.55</output></div>
+              <input id="depthTemporal" type="range" min="0" max="1" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Fusion opacity</span><output id="depthOverlayValue">30%</output></div>
+              <input id="depthOverlay" type="range" min="0" max="0.8" step="0.01">
+            </div>
+          </div>
+
+          <div class="tab-content" data-tab-panel="rgb">
+            <div class="toggle-row">
+              <div><strong>White balance</strong><small>Gray-world correction</small></div>
+              <label class="switch"><input id="rgbWhiteBalance" type="checkbox"><span></span></label>
+            </div>
+            <div class="slider-field">
+              <div><span>Contrast</span><output id="rgbContrastValue">1.10</output></div>
+              <input id="rgbContrast" type="range" min="0.6" max="1.8" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Gamma</span><output id="rgbGammaValue">0.98</output></div>
+              <input id="rgbGamma" type="range" min="0.5" max="1.6" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Saturation</span><output id="rgbSaturationValue">1.20</output></div>
+              <input id="rgbSaturation" type="range" min="0" max="2.2" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Vibrance</span><output id="rgbVibranceValue">0.32</output></div>
+              <input id="rgbVibrance" type="range" min="0" max="1.2" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Sharpen</span><output id="rgbSharpenValue">0.38</output></div>
+              <input id="rgbSharpen" type="range" min="0" max="1.5" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Denoise</span><output id="rgbDenoiseValue">0.08</output></div>
+              <input id="rgbDenoise" type="range" min="0" max="0.8" step="0.01">
+            </div>
+          </div>
+        </article>
+
+        <article class="panel system-panel">
+          <div class="panel-head compact-head">
+            <div>
+              <p class="eyebrow">MODEL STACK</p>
+              <h2>Runtime identity</h2>
+            </div>
+          </div>
+          <dl class="runtime-list">
+            <div><dt>Enhancer</dt><dd id="enhancerName">—</dd></div>
+            <div><dt>Depth model</dt><dd id="depthModelName">—</dd></div>
+            <div><dt>Detector</dt><dd id="detectorName">—</dd></div>
+          </dl>
+          <div class="accuracy-note">
+            <strong>Test-build measurement</strong>
+            <p>Dimensions use monocular depth plus approximate camera intrinsics. Calibrate FX/FY before using measurements for robotics or metrology.</p>
+          </div>
+        </article>
+      </aside>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
