@@ -9,8 +9,9 @@ import numpy as np
 import pytest
 import torch
 
-from video_enhancer.config.settings import EnhancementSettings
+from video_enhancer.config.settings import AppSettings, EnhancementSettings
 from video_enhancer.enhancement.torch_enhancer import TorchEnhancer
+from video_enhancer.runtime.state import RuntimeControlStore
 
 
 @pytest.mark.skipif(
@@ -32,7 +33,8 @@ def test_torch_enhancer_dtype_and_output(
         white_balance=True,
         use_fp16=use_fp16,
     )
-    enhancer = TorchEnhancer(settings)
+    runtime = RuntimeControlStore(AppSettings(enhancement=settings))
+    enhancer = TorchEnhancer(settings, runtime)
 
     try:
         input_frame = np.full(

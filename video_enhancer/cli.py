@@ -46,7 +46,7 @@ def main() -> int:
     configure_logging(settings.runtime.log_level)
 
     logging.getLogger(__name__).info(
-        "AXION Vision Deck: http://%s:%s | depth=%s | YOLO26=%s",
+        "AXION Vision Deck: http://%s:%s | depth=%s | DETR target matching=%s",
         settings.web.host,
         settings.web.port,
         settings.depth.enabled,

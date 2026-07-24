@@ -1,10 +1,3 @@
-import warnings
-import sys
-import os
-sys.path.append(os.path.abspath(os.path.dirname(__file__)))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-warnings.filterwarnings("ignore")
-
 import threading
 from dataclasses import asdict, dataclass, replace
 from typing import Any
@@ -34,9 +27,9 @@ class RuntimeSnapshot:
     detection_target_fps: float
     detection_confidence: float
     detection_iou: float
-    detection_class_filter: str
-    detection_roi_only: bool
-    detection_select_mode: str
+    detection_similarity_threshold: float
+    detection_tracking_stability: float
+    detection_inference_frame_interval: int
     detection_show_2d_box: bool
     detection_show_3d_box: bool
     detection_show_labels: bool
@@ -64,21 +57,20 @@ class RuntimeControlStore:
         "detection_target_fps": (0.2, 60.0),
         "detection_confidence": (0.01, 0.99),
         "detection_iou": (0.01, 0.99),
+        "detection_similarity_threshold": (0.01, 0.99),
+        "detection_tracking_stability": (0.0, 0.95),
         "overlay_depth_alpha": (0.0, 1.0),
     }
 
     _BOOL_FIELDS = {
         "rgb_white_balance",
         "detection_enabled",
-        "detection_roi_only",
         "detection_show_2d_box",
         "detection_show_3d_box",
         "detection_show_labels",
     }
 
     _PALETTES = {"turbo", "inferno", "jet", "viridis", "magma"}
-    _SELECT_MODES = {"best", "all"}
-
     def __init__(self, settings: AppSettings) -> None:
         self._lock = threading.RLock()
         self._snapshot = RuntimeSnapshot(
@@ -99,9 +91,9 @@ class RuntimeControlStore:
             detection_target_fps=settings.detection.target_fps,
             detection_confidence=settings.detection.confidence,
             detection_iou=settings.detection.iou,
-            detection_class_filter=settings.detection.class_filter,
-            detection_roi_only=settings.detection.roi_only,
-            detection_select_mode=settings.detection.select_mode,
+            detection_similarity_threshold=settings.detection.similarity_threshold,
+            detection_tracking_stability=settings.detection.tracking_stability,
+            detection_inference_frame_interval=settings.detection.inference_frame_interval,
             detection_show_2d_box=settings.detection.show_2d_box,
             detection_show_3d_box=settings.detection.show_3d_box,
             detection_show_labels=settings.detection.show_labels,
@@ -139,15 +131,10 @@ class RuntimeControlStore:
                     if palette not in self._PALETTES:
                         raise ValueError(f"Unsupported depth palette: {palette}")
                     values[key] = palette
-                elif key == "detection_select_mode":
-                    mode = str(raw_value).strip().lower()
-                    if mode not in self._SELECT_MODES:
-                        raise ValueError("detection_select_mode must be 'best' or 'all'")
-                    values[key] = mode
-                elif key == "detection_class_filter":
-                    values[key] = str(raw_value).strip()
                 elif key == "detection_max_detections":
                     values[key] = min(max(int(raw_value), 1), 100)
+                elif key == "detection_inference_frame_interval":
+                    values[key] = min(max(int(raw_value), 1), 60)
                 else:
                     values[key] = raw_value
 

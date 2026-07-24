@@ -29,7 +29,7 @@
           <i></i><span>ZoeDepth</span><strong id="depthStatus">Loading</strong>
         </div>
         <div class="status-chip" data-status="detection">
-          <i></i><span>YOLO26</span><strong id="detectionStatus">Loading</strong>
+          <i></i><span>DETR Match</span><strong id="detectionStatus">Loading</strong>
         </div>
         <div class="status-chip" data-status="socket">
           <i></i><span>Link</span><strong id="socketStatus">Offline</strong>
@@ -57,24 +57,29 @@
           <div class="viewport-shell" id="viewportShell">
             <img id="streamImage" alt="AXION live stream" draggable="false">
             <canvas id="roiCanvas"></canvas>
+            <div class="registration-frame hidden" id="registrationFrame">
+              <span>OBJECT REGISTRATION FRAME</span>
+              <strong id="registrationPrompt">Place the target inside the frame</strong>
+              <i></i><i></i><i></i><i></i>
+            </div>
             <div class="viewport-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             <div class="stream-badge"><span class="live-dot"></span>LIVE</div>
             <div class="frame-sequence" id="frameSequence">FRAME —</div>
             <div class="roi-instruction hidden" id="roiInstruction">
-              Click around one target object. Use 3–16 points, then lock the ROI.
+              Click 3–16 points tightly around the target, then lock the crop.
             </div>
           </div>
 
           <div class="stage-toolbar">
             <div class="roi-tools">
-              <button class="primary-action" id="drawRoiButton">Draw target ROI</button>
+              <button class="primary-action" id="drawRoiButton">Select object crop</button>
               <button class="ghost-action" id="undoRoiButton" disabled>Undo point</button>
-              <button class="ghost-action" id="applyRoiButton" disabled>Lock ROI</button>
-              <button class="danger-action" id="clearRoiButton">Clear ROI</button>
+              <button class="ghost-action" id="applyRoiButton" disabled>Lock crop</button>
+              <button class="danger-action" id="clearRoiButton">Clear crop</button>
             </div>
             <div class="stage-note">
-              <span>ROI mode</span>
-              <strong id="roiStateLabel">No target selected</strong>
+              <span>Registration selection</span>
+              <strong id="roiStateLabel">No crop selected</strong>
             </div>
           </div>
         </article>
@@ -91,7 +96,7 @@
             <small id="depthLatency">0.0 ms inference</small>
           </article>
           <article class="metric-card">
-            <p>Detection inference</p>
+            <p>DETR matching</p>
             <strong id="detectionFps">0.0</strong><span>FPS</span>
             <small id="detectionLatency">0.0 ms inference</small>
           </article>
@@ -106,7 +111,7 @@
           <div class="panel-head compact-head">
             <div>
               <p class="eyebrow">OBJECT TELEMETRY</p>
-              <h2>Detection measurements</h2>
+              <h2>Registered-target match</h2>
             </div>
             <span class="counter-pill" id="detectionCount">0 objects</span>
           </div>
@@ -114,17 +119,17 @@
             <table>
               <thead>
                 <tr>
-                  <th>Object</th>
-                  <th>Confidence</th>
+                  <th>Target</th>
+                  <th>DETR class</th>
+                  <th>Detector</th>
+                  <th>Similarity</th>
+                  <th>Matched view</th>
                   <th>Distance</th>
-                  <th>Width</th>
-                  <th>Height</th>
-                  <th>Depth</th>
-                  <th>Camera XYZ</th>
+                  <th>Dimensions</th>
                 </tr>
               </thead>
               <tbody id="detectionTableBody">
-                <tr class="empty-row"><td colspan="7">Draw a polygon around one object to begin ROI detection.</td></tr>
+                <tr class="empty-row"><td colspan="7">Register a target crop or multi-angle reference set to begin matching.</td></tr>
               </tbody>
             </table>
           </div>
@@ -148,41 +153,81 @@
           </nav>
 
           <div class="tab-content active" data-tab-panel="detection">
-            <div class="toggle-row">
-              <div><strong>YOLO26 inference</strong><small>Enable object detection worker</small></div>
-              <label class="switch"><input id="detectionEnabled" type="checkbox"><span></span></label>
+            <section class="registration-card">
+              <div class="registration-head">
+                <div>
+                  <p class="eyebrow">TARGET IDENTITY</p>
+                  <strong>Register the exact object</strong>
+                </div>
+                <span class="reference-count" id="referenceCount">0 views</span>
+              </div>
+              <label class="control-field text-field">
+                <span>Target name</span>
+                <input id="objectName" type="text" maxlength="80" placeholder="e.g. blue inspection bottle">
+              </label>
+              <div class="registration-mode" aria-label="Registration mode">
+                <button class="registration-mode-button active" data-registration-mode="single">Single crop</button>
+                <button class="registration-mode-button" data-registration-mode="multi">Multi-angle</button>
+              </div>
+
+              <div class="registration-method active" data-registration-panel="single">
+                <p>Draw a tight crop in the live view, lock it, then capture one identity reference.</p>
+                <button class="primary-action wide-action" id="registerCropButton">Register selected crop</button>
+              </div>
+
+              <div class="registration-method" data-registration-panel="multi">
+                <p>Place the object inside the fixed frame, change its angle, and capture distinct views.</p>
+                <label class="control-field select-field">
+                  <span>Current angle</span>
+                  <select id="registrationView">
+                    <option value="front">Front</option>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                    <option value="top">Top</option>
+                    <option value="rear">Rear</option>
+                    <option value="angled-left">Angled left</option>
+                    <option value="angled-right">Angled right</option>
+                  </select>
+                </label>
+                <button class="primary-action wide-action" id="captureViewButton">Capture this view</button>
+                <button class="ghost-action wide-action" id="completeRegistrationButton" disabled>Complete registration</button>
+              </div>
+
+              <div class="reference-list" id="referenceList">
+                <p class="reference-empty">No registered targets yet.</p>
+              </div>
+              <div class="detection-actions">
+                <button class="primary-action" id="startDetectionButton" disabled>Start matching</button>
+                <button class="danger-action" id="stopDetectionButton">Stop</button>
+              </div>
+            </section>
+
+            <div class="matcher-explainer">
+              <span>DETR candidates</span><i>→</i><span>ResNet identity match</span><i>→</i><span>Stable target box</span>
             </div>
             <div class="toggle-row">
-              <div><strong>ROI-only detection</strong><small>Ignore everything outside polygon</small></div>
-              <label class="switch"><input id="detectionRoiOnly" type="checkbox"><span></span></label>
-            </div>
-            <div class="toggle-row">
-              <div><strong>3D cuboid</strong><small>Project estimated metric box</small></div>
+              <div><strong>Metric 3D cuboid</strong><small>Use aligned ZoeDepth when available</small></div>
               <label class="switch"><input id="detectionShow3d" type="checkbox"><span></span></label>
             </div>
-            <label class="control-field text-field">
-              <span>Class filter</span>
-              <input id="detectionClassFilter" type="text" placeholder="person, chair, bottle">
-              <small>COCO names separated by commas. Empty detects all classes.</small>
-            </label>
-            <label class="control-field select-field">
-              <span>ROI selection mode</span>
-              <select id="detectionSelectMode">
-                <option value="best">Best object only</option>
-                <option value="all">All objects inside ROI</option>
-              </select>
-            </label>
             <div class="slider-field" data-control="detection_confidence">
-              <div><span>Confidence</span><output id="detectionConfidenceValue">0.35</output></div>
-              <input id="detectionConfidence" type="range" min="0.05" max="0.95" step="0.01">
+              <div><span>DETR confidence</span><output id="detectionConfidenceValue">0.70</output></div>
+              <input id="detectionConfidence" type="range" min="0.10" max="0.95" step="0.01">
             </div>
             <div class="slider-field">
-              <div><span>IoU threshold</span><output id="detectionIouValue">0.50</output></div>
+              <div><span>Reference similarity</span><output id="detectionSimilarityValue">0.80</output></div>
+              <input id="detectionSimilarity" type="range" min="0.40" max="0.99" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Duplicate suppression</span><output id="detectionIouValue">0.50</output></div>
               <input id="detectionIou" type="range" min="0.05" max="0.95" step="0.01">
             </div>
             <div class="slider-field">
-              <div><span>Detection target</span><output id="detectionTargetFpsValue">15 FPS</output></div>
-              <input id="detectionTargetFps" type="range" min="1" max="30" step="1">
+              <div><span>Tracking stability</span><output id="detectionStabilityValue">0.65</output></div>
+              <input id="detectionStability" type="range" min="0" max="0.95" step="0.01">
+            </div>
+            <div class="slider-field">
+              <div><span>Inference interval</span><output id="detectionIntervalValue">Every 3 frames</output></div>
+              <input id="detectionInterval" type="range" min="1" max="12" step="1">
             </div>
           </div>
 
@@ -268,7 +313,8 @@
           <dl class="runtime-list">
             <div><dt>Enhancer</dt><dd id="enhancerName">—</dd></div>
             <div><dt>Depth model</dt><dd id="depthModelName">—</dd></div>
-            <div><dt>Detector</dt><dd id="detectorName">—</dd></div>
+            <div><dt>Candidate model</dt><dd id="detectorName">—</dd></div>
+            <div><dt>Active target</dt><dd id="activeTargetName">None selected</dd></div>
           </dl>
           <div class="accuracy-note">
             <strong>Test-build measurement</strong>

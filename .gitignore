@@ -2,14 +2,15 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+tests/reference_store_sandbox/
 .ruff_cache/
 .env
 .logs/
 logs/
 captures/
+data/object_references/
 models/*
 huggingface_cache/*
-models/Ultralytics/YOLO26/*.pt
 python/*
 .vscode/*
 .agents/

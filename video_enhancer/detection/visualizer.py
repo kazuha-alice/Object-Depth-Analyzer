@@ -1,10 +1,3 @@
-import warnings
-import sys
-import os
-sys.path.append(os.path.abspath(os.path.dirname(__file__)))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-warnings.filterwarnings("ignore")
-
 import cv2
 import numpy as np
 
@@ -65,7 +58,14 @@ def render_detections(
                 cv2.circle(output, point, 3, (255, 225, 112), -1, cv2.LINE_AA)
 
         if controls.detection_show_labels:
-            text = f"{detection.class_name} {detection.confidence:.2f}"
+            tracking = " track" if detection.tracking_only else ""
+            text = (
+                f"{detection.class_name}"
+                f" [{detection.detr_class_name}]"
+                f" det {detection.confidence:.2f}"
+                f" sim {detection.similarity:.2f}"
+                f" view {detection.matched_reference_view}{tracking}"
+            )
             if measurement is not None:
                 text += (
                     f" | {measurement.distance_m:.2f}m"

@@ -1,10 +1,3 @@
-import warnings
-import sys
-import os
-sys.path.append(os.path.abspath(os.path.dirname(__file__)))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-warnings.filterwarnings("ignore")
-
 import logging
 import threading
 import time
@@ -104,6 +97,62 @@ class EnhancementPipeline:
     def detection_classes(self) -> dict[int, str]:
         return self._detection_worker.classes
 
+    def _registration_frame(self):
+        packet = self.enhanced_frames.latest()
+        if packet is None:
+            raise RuntimeError("No live camera frame is available for registration")
+        return packet.frame.copy()
+
+    def register_object_crop(
+        self,
+        *,
+        name: str,
+        points,
+        view: str = "single-crop",
+    ) -> dict[str, Any]:
+        selected = points or self.runtime.snapshot().roi_points
+        return self._detection_worker.register_crop(
+            self._registration_frame(),
+            name=name,
+            points=selected,
+            view=view,
+        )
+
+    def register_object_view(
+        self,
+        *,
+        name: str,
+        view: str,
+        points,
+        object_id: str | None = None,
+    ) -> dict[str, Any]:
+        selected = points or self.runtime.snapshot().roi_points
+        return self._detection_worker.register_view(
+            self._registration_frame(),
+            name=name,
+            view=view,
+            points=selected,
+            object_id=object_id,
+        )
+
+    def complete_object_registration(self, object_id: str) -> dict[str, Any]:
+        return self._detection_worker.complete_registration(object_id)
+
+    def object_references(self) -> dict[str, Any]:
+        return self._detection_worker.references()
+
+    def delete_object_references(self, object_id: str) -> None:
+        self._detection_worker.delete_references(object_id)
+
+    def start_object_detection(self, object_id: str) -> dict[str, Any]:
+        return self._detection_worker.start_detection(object_id)
+
+    def stop_object_detection(self) -> dict[str, Any]:
+        return self._detection_worker.stop_detection()
+
+    def object_detection_state(self) -> dict[str, Any]:
+        return self._detection_worker.detection_state()
+
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
@@ -175,6 +224,7 @@ class EnhancementPipeline:
                 "detection_model": self.detector_name,
             },
             "runtime": self.runtime.to_dict(),
+            "object_detection": self.object_detection_state(),
             "latest_detection": latest_detection,
         }
 

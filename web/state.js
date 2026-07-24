@@ -3,6 +3,10 @@ export const state = {
   config: null,
   telemetry: null,
   socketConnected: false,
+  references: [],
+  activeObjectId: null,
+  registrationObjectId: null,
+  registrationMode: "single",
 };
 
 export function setConfig(config) {

@@ -34,7 +34,7 @@ def create_app(settings: AppSettings) -> FastAPI:
 
     app = FastAPI(
         title="AXION Vision Deck",
-        version="0.3.0-test",
+        version="0.4.0-test",
         lifespan=lifespan,
     )
     app.state.pipeline = pipeline
@@ -83,6 +83,71 @@ def create_app(settings: AppSettings) -> FastAPI:
             "ready": bool(pipeline.detection_classes),
             "classes": pipeline.detection_classes,
         }
+
+    async def object_operation(operation, *args, **kwargs):
+        try:
+            return await asyncio.to_thread(operation, *args, **kwargs)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/object/register-crop")
+    async def register_object_crop(payload: dict[str, Any]) -> dict[str, Any]:
+        registered = await object_operation(
+            pipeline.register_object_crop,
+            name=str(payload.get("name", "")).strip(),
+            points=payload.get("points"),
+            view=str(payload.get("view", "single-crop")).strip(),
+        )
+        return {"ok": True, "object": registered}
+
+    @app.post("/api/object/register-view")
+    async def register_object_view(payload: dict[str, Any]) -> dict[str, Any]:
+        registered = await object_operation(
+            pipeline.register_object_view,
+            name=str(payload.get("name", "")).strip(),
+            view=str(payload.get("view", "")).strip(),
+            points=payload.get("points"),
+            object_id=payload.get("object_id"),
+        )
+        return {"ok": True, "object": registered}
+
+    @app.post("/api/object/complete-registration")
+    async def complete_object_registration(payload: dict[str, Any]) -> dict[str, Any]:
+        registered = await object_operation(
+            pipeline.complete_object_registration,
+            str(payload.get("object_id", "")).strip(),
+        )
+        return {"ok": True, "object": registered}
+
+    @app.get("/api/object/references")
+    async def object_references() -> dict[str, Any]:
+        return await object_operation(pipeline.object_references)
+
+    @app.delete("/api/object/references/{object_id}")
+    async def delete_object_references(object_id: str) -> dict[str, Any]:
+        await object_operation(pipeline.delete_object_references, object_id)
+        return {"ok": True}
+
+    @app.post("/api/object/detection/start")
+    async def start_object_detection(payload: dict[str, Any]) -> dict[str, Any]:
+        state = await object_operation(
+            pipeline.start_object_detection,
+            str(payload.get("object_id", "")).strip(),
+        )
+        return {"ok": True, **state}
+
+    @app.post("/api/object/detection/stop")
+    async def stop_object_detection() -> dict[str, Any]:
+        state = await object_operation(pipeline.stop_object_detection)
+        return {"ok": True, **state}
+
+    @app.get("/api/object/detection/status")
+    async def object_detection_status() -> dict[str, Any]:
+        return await object_operation(pipeline.object_detection_state)
 
     @app.get("/api/detections")
     async def detections() -> dict[str, Any]:

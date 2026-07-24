@@ -1,10 +1,3 @@
-import warnings
-import sys
-import os
-sys.path.append(os.path.abspath(os.path.dirname(__file__)))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-warnings.filterwarnings("ignore")
-
 import os
 from dataclasses import dataclass, field
 
@@ -27,6 +20,27 @@ def _env_bool(name: str, default: bool) -> bool:
     value = os.getenv(name)
     if value is None:
         return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_any(names: tuple[str, ...], default: str) -> str:
+    for name in names:
+        value = os.getenv(name)
+        if value is not None:
+            return value
+    return default
+
+
+def _env_any_int(names: tuple[str, ...], default: int) -> int:
+    return int(_env_any(names, str(default)))
+
+
+def _env_any_float(names: tuple[str, ...], default: float) -> float:
+    return float(_env_any(names, str(default)))
+
+
+def _env_any_bool(names: tuple[str, ...], default: bool) -> bool:
+    value = _env_any(names, "true" if default else "false")
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -81,23 +95,29 @@ class DepthSettings:
 @dataclass(frozen=True, slots=True)
 class DetectionSettings:
     enabled: bool = True
-    hf_repo_id: str = "Ultralytics/YOLO26"
-    model_filename: str = "yolo26n.pt"
-    model_directory: str = "models/Ultralytics/YOLO26"
-    target_fps: float = 15.0
-    confidence: float = 0.35
+    model_id: str = "facebook/detr-resnet-50-panoptic"
+    model_directory: str = "models/facebook/detr-resnet-50-panoptic"
+    target_fps: float = 10.0
+    confidence: float = 0.70
+    similarity_threshold: float = 0.80
     iou: float = 0.50
+    tracking_stability: float = 0.65
+    inference_frame_interval: int = 3
     input_size: int = 640
+    embedding_input_size: int = 384
     max_detections: int = 20
-    class_filter: str = ""
-    device: str = "0"
-    use_fp16: bool = True
-    roi_only: bool = True
-    select_mode: str = "best"
+    device: str = "auto"
+    use_fp16: bool = False
     show_2d_box: bool = True
     show_3d_box: bool = True
     show_labels: bool = True
-    crop_padding_pixels: int = 12
+    reference_store_directory: str = "data/object_references"
+    max_reference_images: int = 12
+    reference_min_crop_pixels: int = 48
+    reference_min_sharpness: float = 8.0
+    reference_duplicate_similarity: float = 0.995
+    tracking_max_misses: int = 5
+    maximum_depth_sequence_gap: int = 12
     inference_failure_limit: int = 3
 
 
@@ -118,7 +138,7 @@ class GeometrySettings:
 
 @dataclass(frozen=True, slots=True)
 class PreviewSettings:
-    window_name: str = "AXION RGB + ZoeDepth + YOLO26"
+    window_name: str = "AXION RGB + ZoeDepth + DETR Target Matching"
     mode: str = "side_by_side"
     show_overlay: bool = True
     wait_key_ms: int = 1
@@ -197,25 +217,66 @@ class AppSettings:
             ),
             detection=DetectionSettings(
                 enabled=_env_bool("VIDEO_DETECTION_ENABLED", True),
-                hf_repo_id=os.getenv("VIDEO_DETECTION_HF_REPO", "Ultralytics/YOLO26"),
-                model_filename=os.getenv("VIDEO_DETECTION_MODEL", "yolo26n.pt"),
-                model_directory=os.getenv(
-                    "VIDEO_DETECTION_MODEL_DIRECTORY",
-                    "models/Ultralytics/YOLO26",
+                model_id=_env_any(
+                    ("DETR_MODEL_ID", "VIDEO_DETR_MODEL_ID"),
+                    "facebook/detr-resnet-50-panoptic",
                 ),
-                target_fps=_env_float("VIDEO_DETECTION_TARGET_FPS", 15.0),
-                confidence=_env_float("VIDEO_DETECTION_CONFIDENCE", 0.35),
-                iou=_env_float("VIDEO_DETECTION_IOU", 0.50),
-                input_size=_env_int("VIDEO_DETECTION_INPUT_SIZE", 640),
-                max_detections=_env_int("VIDEO_DETECTION_MAX_DETECTIONS", 20),
-                class_filter=os.getenv("VIDEO_DETECTION_CLASS_FILTER", ""),
-                device=os.getenv("VIDEO_DETECTION_DEVICE", "0"),
-                use_fp16=_env_bool("VIDEO_DETECTION_USE_FP16", True),
-                roi_only=_env_bool("VIDEO_DETECTION_ROI_ONLY", True),
-                select_mode=os.getenv("VIDEO_DETECTION_SELECT_MODE", "best"),
+                model_directory=_env_any(
+                    ("VIDEO_DETR_MODEL_DIRECTORY",),
+                    "models/facebook/detr-resnet-50-panoptic",
+                ),
+                target_fps=_env_float("VIDEO_DETECTION_TARGET_FPS", 10.0),
+                confidence=_env_any_float(
+                    (
+                        "DETECTION_CONFIDENCE_THRESHOLD",
+                        "VIDEO_DETECTION_CONFIDENCE_THRESHOLD",
+                        "VIDEO_DETECTION_CONFIDENCE",
+                    ),
+                    0.70,
+                ),
+                similarity_threshold=_env_any_float(
+                    (
+                        "REFERENCE_SIMILARITY_THRESHOLD",
+                        "VIDEO_REFERENCE_SIMILARITY_THRESHOLD",
+                    ),
+                    0.80,
+                ),
+                iou=_env_any_float(
+                    ("VIDEO_DETECTION_NMS_IOU", "VIDEO_DETECTION_IOU"),
+                    0.50,
+                ),
+                tracking_stability=_env_float("VIDEO_DETECTION_TRACKING_STABILITY", 0.65),
+                inference_frame_interval=_env_any_int(
+                    ("INFERENCE_FRAME_INTERVAL", "VIDEO_INFERENCE_FRAME_INTERVAL"),
+                    3,
+                ),
+                input_size=_env_int("VIDEO_DETR_INPUT_SIZE", 640),
+                embedding_input_size=_env_int("VIDEO_REFERENCE_EMBEDDING_INPUT_SIZE", 384),
+                max_detections=_env_int("VIDEO_DETECTION_MAX_CANDIDATES", 20),
+                device=_env_any(("DEVICE", "VIDEO_DETECTION_DEVICE"), "auto"),
+                use_fp16=_env_any_bool(("VIDEO_DETR_USE_FP16",), False),
                 show_2d_box=_env_bool("VIDEO_DETECTION_SHOW_2D_BOX", True),
                 show_3d_box=_env_bool("VIDEO_DETECTION_SHOW_3D_BOX", True),
                 show_labels=_env_bool("VIDEO_DETECTION_SHOW_LABELS", True),
+                reference_store_directory=os.getenv(
+                    "VIDEO_REFERENCE_STORE_DIRECTORY",
+                    "data/object_references",
+                ),
+                max_reference_images=_env_any_int(
+                    ("MAX_REFERENCE_IMAGES", "VIDEO_MAX_REFERENCE_IMAGES"),
+                    12,
+                ),
+                reference_min_crop_pixels=_env_int("VIDEO_REFERENCE_MIN_CROP_PIXELS", 48),
+                reference_min_sharpness=_env_float("VIDEO_REFERENCE_MIN_SHARPNESS", 8.0),
+                reference_duplicate_similarity=_env_float(
+                    "VIDEO_REFERENCE_DUPLICATE_SIMILARITY",
+                    0.995,
+                ),
+                tracking_max_misses=_env_int("VIDEO_DETECTION_TRACKING_MAX_MISSES", 5),
+                maximum_depth_sequence_gap=_env_int(
+                    "VIDEO_DETECTION_MAX_DEPTH_SEQUENCE_GAP",
+                    12,
+                ),
             ),
             geometry=GeometrySettings(
                 horizontal_fov_degrees=_env_float("VIDEO_CAMERA_HORIZONTAL_FOV", 78.0),

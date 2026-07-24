@@ -2,14 +2,12 @@ import { api } from "./api.js";
 import { setConfig } from "./state.js";
 
 const controlMap = {
-  detectionEnabled: ["detection_enabled", "checked"],
-  detectionRoiOnly: ["detection_roi_only", "checked"],
   detectionShow3d: ["detection_show_3d_box", "checked"],
-  detectionClassFilter: ["detection_class_filter", "value"],
-  detectionSelectMode: ["detection_select_mode", "value"],
   detectionConfidence: ["detection_confidence", "number"],
+  detectionSimilarity: ["detection_similarity_threshold", "number"],
   detectionIou: ["detection_iou", "number"],
-  detectionTargetFps: ["detection_target_fps", "number"],
+  detectionStability: ["detection_tracking_stability", "number"],
+  detectionInterval: ["detection_inference_frame_interval", "number"],
   depthPalette: ["depth_palette", "value"],
   depthMin: ["depth_visual_min_meters", "number"],
   depthMax: ["depth_visual_max_meters", "number"],
@@ -27,8 +25,10 @@ const controlMap = {
 
 const outputMap = {
   detectionConfidence: ["detectionConfidenceValue", (v) => Number(v).toFixed(2)],
+  detectionSimilarity: ["detectionSimilarityValue", (v) => Number(v).toFixed(2)],
   detectionIou: ["detectionIouValue", (v) => Number(v).toFixed(2)],
-  detectionTargetFps: ["detectionTargetFpsValue", (v) => `${Math.round(v)} FPS`],
+  detectionStability: ["detectionStabilityValue", (v) => Number(v).toFixed(2)],
+  detectionInterval: ["detectionIntervalValue", (v) => `Every ${Math.round(v)} frame${Math.round(v) === 1 ? "" : "s"}`],
   depthMin: ["depthMinValue", (v) => `${Number(v).toFixed(2)} m`],
   depthMax: ["depthMaxValue", (v) => `${Number(v).toFixed(1)} m`],
   depthTargetFps: ["depthTargetFpsValue", (v) => `${Math.round(v)} FPS`],
@@ -86,19 +86,14 @@ export function bindControls() {
   for (const [id, [key, type]] of Object.entries(controlMap)) {
     const element = document.getElementById(id);
     if (!element) continue;
-    const event = type === "value" && element.tagName === "INPUT" ? "change" : "input";
+    const event = ["checkbox", "select-one"].includes(element.type)
+      ? "change"
+      : "input";
     element.addEventListener(event, () => {
       const value = controlValue(element, type);
       updateOutput(id, value);
       schedule(key, value);
     });
-    if (["checkbox", "select-one"].includes(element.type)) {
-      element.addEventListener("change", () => {
-        const value = controlValue(element, type);
-        updateOutput(id, value);
-        schedule(key, value);
-      });
-    }
   }
 
   document.querySelectorAll(".tab-button").forEach((button) => {

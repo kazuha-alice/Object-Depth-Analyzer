@@ -1,10 +1,3 @@
-import warnings
-import sys
-import os
-sys.path.append(os.path.abspath(os.path.dirname(__file__)))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-warnings.filterwarnings("ignore")
-
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any
@@ -14,7 +7,7 @@ class DetectionStatus(StrEnum):
     DISABLED = "disabled"
     LOADING = "loading"
     READY = "ready"
-    WAITING_FOR_ROI = "waiting_for_roi"
+    WAITING_FOR_REFERENCE = "waiting_for_reference"
     FAILED = "failed"
     STOPPED = "stopped"
 
@@ -36,8 +29,12 @@ class ObjectDetection:
     class_id: int
     class_name: str
     confidence: float
+    similarity: float
+    detr_class_name: str
+    matched_reference_view: str
     xyxy: tuple[int, int, int, int]
     measurement: ObjectMeasurement | None
+    tracking_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +46,8 @@ class DetectionPacket:
     inference_ms: float
     frame_width: int
     frame_height: int
+    active_object_id: str | None = None
+    tracking_only: bool = False
 
 
 def packet_to_dict(packet: DetectionPacket | None) -> dict[str, Any]:

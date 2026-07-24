@@ -4,7 +4,7 @@
 
 ```text
 video_enhancer/runtime/       Live thread-safe control state
-video_enhancer/detection/     YOLO26 ROI inference and 3D measurement
+video_enhancer/detection/     DETR candidates, reference matching and 3D measurement
 video_enhancer/web/           FastAPI, MJPEG and WebSocket backend
 web/                          Browser UI
 ```
@@ -16,29 +16,33 @@ The WebApp updates these without restarting the pipeline:
 - RGB contrast, gamma, saturation, vibrance, sharpening and denoise
 - RGB white balance
 - Depth target FPS, temporal alpha, visual metric range and palette
-- Detection enabled state, target FPS, confidence, IoU and class filter
-- ROI-only/full-frame mode, best/all selection and 3D cuboid visibility
+- DETR confidence, candidate duplicate filtering and inference interval
+- Reference similarity, tracking stability and 3D cuboid visibility
 - Depth/RGB fusion opacity
 
 Model checkpoint, model input size, camera resolution and camera intrinsics remain startup settings in `.env`.
 
-## ROI detection path
+## Registered-target detection path
 
 ```text
-Normalized browser polygon
-  -> pixel polygon
-  -> padded bounding crop
-  -> outside-polygon pixels replaced with neutral gray
-  -> YOLO26 prediction on crop
-  -> coordinates remapped to full frame
-  -> detection centers filtered against polygon
-  -> best/all selection
+Single crop or fixed multi-angle registration frame
+  -> image quality validation
+  -> DETR ResNet backbone embedding
+  -> persistent image/embedding reference set
+
+Live full frame
+  -> DETR candidate boxes
+  -> duplicate suppression
+  -> batch candidate-region embeddings
+  -> cosine similarity against cached target views
+  -> best thresholded target match
+  -> stable tracked box between inference frames
 ```
 
 ## 3D estimate path
 
 ```text
-YOLO 2D box
+Matched DETR candidate box
   + latest metric depth map
   + camera intrinsics/FOV
   -> robust object distance
